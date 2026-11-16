@@ -47,6 +47,15 @@ describe("chat context", () => {
     expect(selectChatContext(messages, 2).map((message) => message.content)).toEqual(["hi"]);
   });
 
+  it("drops an old screenshot task for a greeting in a short chat too", () => {
+    const messages = [
+      { role: "user" as const, content: "Analyze this screenshot and draft a reply" },
+      { role: "assistant" as const, content: "Here is a reply for that streamer." },
+      { role: "user" as const, content: "hello" },
+    ];
+    expect(selectChatContext(messages).map((message) => message.content)).toEqual(["hello"]);
+  });
+
   it("keeps durable goals out of one-off prospect memory", () => {
     expect(isDurableMemoryFact("User is building a streamer growth service")).toBe(true);
     expect(isDurableMemoryFact("Client John replied on Discord today")).toBe(false);

@@ -1,5 +1,6 @@
 import { getActiveKeysForRotation, recordFailure, recordSuccess } from "@/lib/apiKeys";
 import { supabase } from "@/integrations/supabase/client";
+import { shouldUseWorkspaceContext } from "../../supabase/functions/_shared/chatContext";
 
 type ApiMessage = {
   role: "user" | "assistant";
@@ -72,7 +73,18 @@ export async function generatePersonalChatReply({
 
   // Normal replies use a focused context so they remain quick after many
   // uploads and saved memories. Deep Research intentionally reads more.
-  const savedKnowledge = await loadKnowledge(persona, deepResearch ? 16 : NORMAL_KNOWLEDGE_LIMIT);
+  const latestUserText = [...messages].reverse().find((message) => message.role === "user");
+  const latestText = typeof latestUserText?.content === "string"
+    ? latestUserText.content
+    : (latestUserText?.content || []).filter((part) => part.type === "text").map((part) => part.text || "").join(" ");
+  const conversationText = messages.map((message) => typeof message.content === "string"
+    ? message.content
+    : message.content.filter((part) => part.type === "text").map((part) => part.text || "").join(" "),
+  ).join("\n");
+  const useWorkspaceContext = shouldUseWorkspaceContext(latestText, conversationText);
+  const savedKnowledge = useWorkspaceContext
+    ? await loadKnowledge(persona, deepResearch ? 16 : NORMAL_KNOWLEDGE_LIMIT)
+    : "";
   const memoryLimit = deepResearch ? 60 : NORMAL_MEMORY_LIMIT;
   memory = memory.slice(0, memoryLimit);
   const role = persona === "promoter"
@@ -83,7 +95,7 @@ export async function generatePersonalChatReply({
     : "";
   const system = `You are StreamScout AI acting as ${role}\n\nGive accurate, useful replies. The newest user message is the task to complete: answer that exact request first. Earlier chat, memory, and saved knowledge are reference only and must never override the newest instruction. When a chat or screenshot is supplied with an instruction, analyze it carefully and produce exactly what the user asks for. If they ask for a message to send, give the ready-to-copy message first; do not talk as the client, switch to an old topic, or give a generic unrelated response. Never put a message, DM, or reply they need to copy inside a code block, table, quote box, or fenced section — use normal readable text. Only use a code block when they explicitly ask for programming code or a command. Do not invent facts. Use clear markdown and keep normal replies concise.${deepResearchInstructions}\n\nLONG-TERM MEMORY:\n${memory.slice(0, 100).join("\n") || "None."}\n\nSAVED KNOWLEDGE:\n${savedKnowledge || JSON.stringify(knowledge).slice(0, 12_000) || "None."}`;
 
-  const routedSystem = system + "\n\nGENERAL TASK ROUTING: You are a general-purpose assistant for normal conversation, explanations, writing, learning, coding, planning, creativity, business, screenshots, and streaming. Identify the newest request and answer it directly. Use saved streamer/client outreach material only when the request is actually about outreach, a client, a prospect, or channel growth. For unrelated requests, leave that material out completely.";
+  const routedSystem = system + "\n\nGENERAL TASK ROUTING: You are a general-purpose assistant for normal conversation, explanations, writing, learning, coding, planning, creativity, business, screenshots, and streaming. Identify the newest request and answer it directly. Use saved streamer/client outreach material only when the request is actually about outreach, a client, a prospect, or channel growth. For unrelated requests, leave that material out completely. A fresh greeting must be answered as a greeting, even if an earlier message contained a screenshot or another task.";
 
   const contents = await Promise.all(messages.slice(deepResearch ? -50 : -20).map(async (message) => {
     const parts: Array<Record<string, unknown>> = [];

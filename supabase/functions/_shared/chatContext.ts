@@ -24,10 +24,12 @@ function isStandaloneGreeting(value: string): boolean {
 
 /** Keep the live exchange, plus a few relevant older turns from this same chat. */
 export function selectChatContext<T extends ContextMessage>(messages: T[], recentCount = 4, olderCount = 4): T[] {
-  if (messages.length <= recentCount) return messages;
   const latest = [...messages].reverse().find((message) => message.role === "user");
   const latestText = latest?.content || "";
+  // Check this before the short-conversation shortcut. A three-message chat
+  // can still contain an old screenshot task followed by a fresh "hi".
   if (latest && isStandaloneGreeting(latestText)) return [latest];
+  if (messages.length <= recentCount) return messages;
   const query = terms(latestText);
   const split = messages.length - recentCount;
   const recallRequest = /\b(remember|earlier|previous|before|first|originally|last time|told you)\b/i.test(latestText);
