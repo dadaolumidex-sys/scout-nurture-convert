@@ -24,6 +24,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deep_research?: boolean
@@ -54,6 +55,7 @@ export type Database = {
           role: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           conversation_id: string
@@ -94,6 +96,7 @@ export type Database = {
           streamer_username: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_type: string
@@ -132,6 +135,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           api_key: string
           created_at?: string
@@ -170,6 +174,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -205,6 +210,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           contact_id: string
           content: string
@@ -257,6 +263,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           content: string
@@ -295,6 +302,7 @@ export type Database = {
           user_id: string
           workspace_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -327,6 +335,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           completed?: boolean
           contact_id?: string | null
@@ -354,7 +363,7 @@ export type Database = {
       saved_searches: {
         Row: {
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           image: string | null
           mode: string
@@ -367,9 +376,10 @@ export type Database = {
           url: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           image?: string | null
           mode: string
@@ -384,7 +394,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           image?: string | null
           mode?: string
@@ -440,6 +450,7 @@ export type Database = {
           username: string
           weaknesses: string[] | null
         }
+        ComputedFields: never
         Insert: {
           audit_summary?: string | null
           avg_viewers?: string | null
@@ -534,6 +545,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -568,6 +580,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           conversation_id?: string | null
@@ -603,6 +616,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -626,6 +640,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           gemini_api_key?: string | null
