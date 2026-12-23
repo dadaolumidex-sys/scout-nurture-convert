@@ -1,38 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Send, ImagePlus, Mic, Square, X } from "lucide-react";
+import { Send, ImagePlus, Mic, Square, X, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "sonner";
 import { readDraft, writeDraft } from "@/lib/draftStorage";
-
-type VoiceResultEvent = Event & {
-  resultIndex: number;
-  results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
-};
-
-type VoiceErrorEvent = Event & { error: string };
-
-type VoiceRecognition = {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-  onresult: ((event: VoiceResultEvent) => void) | null;
-  onerror: ((event: VoiceErrorEvent) => void) | null;
-  onend: (() => void) | null;
-};
-
-type VoiceRecognitionConstructor = new () => VoiceRecognition;
-
-function getVoiceRecognition(): VoiceRecognitionConstructor | undefined {
-  const speechWindow = window as typeof window & {
-    SpeechRecognition?: VoiceRecognitionConstructor;
-    webkitSpeechRecognition?: VoiceRecognitionConstructor;
-  };
-  return speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
-}
+import { useVoiceTyping } from "@/hooks/useVoiceTyping";
 
 export type ChatComposerHandle = {
   setText: (text: string) => void;
@@ -58,16 +29,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
   ({ variant, loading, hasPendingImages, draftKey, onSend, onPickImage, onPasteImages }, ref) => {
     const [text, setText] = useState("");
     const [loadedDraftKey, setLoadedDraftKey] = useState("");
-    const [listening, setListening] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const enterDraftRef = useRef<{ value: string; start: number; end: number } | null>(null);
-    const recognitionRef = useRef<VoiceRecognition | null>(null);
-    const voiceBaseTextRef = useRef("");
-    const finalTranscriptRef = useRef("");
-    const userStoppedRef = useRef(true);
-    const textRef = useRef("");
-    const voiceLatestRef = useRef("");
-    textRef.current = text;
 
     // Keep one private draft per conversation. This survives navigation and a
     // browser/app restart, but is never part of the message history.
@@ -87,11 +50,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       setText(nextText);
     };
 
-    useEffect(() => () => {
-      userStoppedRef.current = true;
-      recognitionRef.current?.abort();
-      recognitionRef.current = null;
-    }, []);
+    const voice = useVoiceTyping(draftKey, text, updateText);
+    const listening = voice.active;
 
     useImperativeHandle(ref, () => ({
       setText: (t: string) => {
@@ -112,94 +72,37 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const disabled = loading || (!text.trim() && !hasPendingImages);
 
     const stopVoiceTyping = () => {
-      userStoppedRef.current = true;
-      const recognition = recognitionRef.current;
-      recognitionRef.current = null;
-      recognition?.stop();
-      // Keep everything heard so far, including words still being processed.
-      if (voiceLatestRef.current) updateText(voiceLatestRef.current);
-      setListening(false);
+      voice.stop();
       window.requestAnimationFrame(() => textareaRef.current?.focus());
     };
 
-    // Browsers end speech recognition on their own after a pause or ~60s.
-    // We quietly restart it so listening continues until the user taps Stop.
-    const startRecognitionSession = (Recognition: VoiceRecognitionConstructor) => {
-      const recognition = new Recognition();
-      // Phones (Android Chrome) repeat words in continuous mode; short
-      // sessions that auto-restart are far more reliable there.
-      const isPhone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-      recognition.continuous = !isPhone;
-      recognition.interimResults = true;
-      recognition.lang = navigator.language || "en-US";
-      voiceBaseTextRef.current = (voiceLatestRef.current || textRef.current).trimEnd();
-
-      recognition.onresult = (event) => {
-        // Rebuild from every result in this session so nothing is lost.
-        let spoken = "";
-        for (let index = 0; index < event.results.length; index++) {
-          spoken += `${event.results[index][0]?.transcript || ""} `;
-        }
-        spoken = spoken.replace(/\s+/g, " ").trim();
-        const base = voiceBaseTextRef.current;
-        const full = `${base}${base && spoken ? " " : ""}${spoken}`;
-        voiceLatestRef.current = full;
-        updateText(full);
-      };
-
-      recognition.onerror = (event) => {
-        // Silence / network blips: let onend restart the session.
-        if (["no-speech", "aborted", "network"].includes(event.error)) return;
-        userStoppedRef.current = true;
-        setListening(false);
-        recognitionRef.current = null;
-        toast.error(event.error === "not-allowed" || event.error === "service-not-allowed"
-          ? "Microphone access was blocked. Allow microphone permission and try again."
-          : "Voice typing stopped unexpectedly. Please try again.");
-      };
-
-      recognition.onend = () => {
-        if (recognitionRef.current !== recognition) return;
-        if (!userStoppedRef.current) {
-          window.setTimeout(() => {
-            if (userStoppedRef.current) return;
-            try { startRecognitionSession(Recognition); } catch { setListening(false); }
-          }, 250);
-          return;
-        }
-        setListening(false);
-        recognitionRef.current = null;
-      };
-
-      recognitionRef.current = recognition;
-      recognition.start();
-    };
-
     const toggleVoiceTyping = () => {
-      if (listening) {
-        stopVoiceTyping();
-        return;
-      }
-
-      const Recognition = getVoiceRecognition();
-      if (!Recognition) {
-        toast.error("Voice typing isn't supported in this browser. Try Chrome or Edge.");
-        return;
-      }
-
-      userStoppedRef.current = false;
-      voiceLatestRef.current = "";
-      try {
-        startRecognitionSession(Recognition);
-        setListening(true);
-        toast.info("Listening… take your time. Tap Stop when you're finished.");
-      } catch {
-        recognitionRef.current = null;
-        setListening(false);
-        toast.error("Voice typing couldn't start. Please try again.");
-      }
+      if (voice.active) stopVoiceTyping();
+      else voice.start();
     };
 
+    const voiceStatus = (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground">
+        <div className="min-w-0">
+          <p role="status" className="flex items-center gap-2 font-semibold">
+            <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {voice.status === "listening" ? "Microphone listening" : voice.status === "paused" ? "Microphone paused" : "Microphone stopped"}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {voice.status === "stopped" ? "Your words stay in the box. Tap Send when ready." : voice.manualPause ? "Tap Resume to continue. Your words are kept." : voice.status === "paused" ? "Waiting for speech or reconnecting automatically…" : "Speak naturally. Tap Pause or Stop anytime."}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span role="timer" aria-label="Voice typing duration" className="font-mono text-base font-semibold tabular-nums">
+            {String(Math.floor(voice.elapsed / 60)).padStart(2, "0")}:{String(voice.elapsed % 60).padStart(2, "0")}
+          </span>
+          {voice.active && <Button type="button" variant="outline" size="sm" className="h-10 gap-1" onClick={() => voice.manualPause ? voice.start(true) : voice.pause()} aria-label={voice.manualPause ? "Resume voice typing" : "Pause voice typing"}>
+            {voice.manualPause ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+            {voice.manualPause ? "Resume" : "Pause"}
+          </Button>}
+        </div>
+      </div>
+    );
 
     // Let people paste a copied screenshot straight into the message box.
     const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -238,11 +141,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     if (variant === "mobile") {
       return (
         <div className="space-y-1 px-2 pt-1 pb-2">
-          {listening && (
-            <p className="px-1 text-xs font-medium text-primary" role="status">
-              Listening… tap Stop, then tap Send when the words appear below.
-            </p>
-          )}
+          {voice.started && voiceStatus}
           <div className="flex items-end gap-2">
             <Button variant="ghost" size="icon" className="h-10 w-10 shrink-0 text-muted-foreground" onClick={onPickImage} type="button" aria-label="Attach image" title="Attach image">
               <ImagePlus className="h-5 w-5" />
@@ -252,7 +151,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
               size={listening ? "default" : "icon"}
               className={listening ? "h-10 shrink-0 animate-pulse gap-1 px-3" : "h-10 w-10 shrink-0 text-muted-foreground"}
               onClick={toggleVoiceTyping}
-              disabled={loading}
+              disabled={loading && !listening}
               type="button"
               aria-label={listening ? "Stop voice typing" : "Start voice typing"}
               title={listening ? "Stop voice typing" : "Voice typing"}
@@ -286,7 +185,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     }
 
     return (
-      <div className="flex gap-2">
+      <div className="space-y-2">
+        {voice.started && voiceStatus}
+        <div className="flex gap-2">
         <div className="flex-1 relative">
           <Textarea
             ref={textareaRef}
@@ -299,7 +200,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
             className="bg-muted border-border text-foreground placeholder:text-muted-foreground resize-none pr-20 min-h-[72px]"
             rows={3}
           />
-          <Button variant="ghost" size="icon" className="absolute right-1 bottom-1 h-8 w-8 text-muted-foreground hover:text-foreground" onClick={onPickImage} type="button">
+          <Button variant="ghost" size="icon" className="absolute right-1 bottom-1 h-8 w-8 text-muted-foreground hover:text-foreground" onClick={onPickImage} type="button" aria-label="Attach image">
             <ImagePlus className="h-4 w-4" />
           </Button>
           <Button
@@ -307,7 +208,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
             size="icon"
             className={`absolute right-10 bottom-1 h-8 w-8 ${listening ? "animate-pulse" : "text-muted-foreground hover:text-foreground"}`}
             onClick={toggleVoiceTyping}
-            disabled={loading}
+            disabled={loading && !listening}
             type="button"
             aria-label={listening ? "Stop voice typing" : "Start voice typing"}
             title={listening ? "Stop voice typing" : "Voice typing"}
@@ -320,9 +221,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
             </Button>
           )}
         </div>
-        <Button type="button" onClick={submit} disabled={disabled} className="gradient-primary text-primary-foreground self-end h-10 w-10 p-0">
+        <Button type="button" onClick={submit} disabled={disabled} className="gradient-primary text-primary-foreground self-end h-10 w-10 p-0" aria-label="Send message">
           <Send className="h-4 w-4" />
         </Button>
+        </div>
       </div>
     );
   }

@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { PageErrorBoundary } from "@/components/PageErrorBoundary";
 const routeLoaders = {
   "/": () => import("./pages/Index"),
   "/analyzer": () => import("./pages/AnalyzerPage"),
@@ -19,7 +20,10 @@ const routeLoaders = {
 export const preloadRoute = (path: string) => {
   const exactPath = path.startsWith("/inbox/") ? "/inbox" : path;
   const loader = routeLoaders[exactPath as keyof typeof routeLoaders];
-  if (loader) void loader();
+  if (loader) void loader().catch(() => {
+    // Optional preloading must never turn a connection blip into an
+    // unhandled error. The page boundary offers recovery on navigation.
+  });
 };
 
 const Index = lazy(routeLoaders["/"]);
@@ -87,7 +91,9 @@ const App = () => {
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <PageErrorBoundary>
           <AppRoutes />
+          </PageErrorBoundary>
         </BrowserRouter>
       </TooltipProvider>
     </QueryClientProvider>
