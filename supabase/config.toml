@@ -1,4 +1,4 @@
-project_id = "uqbhrwpcmfbtxkvtuxeo"
+project_id = "bosqscioydkwmqilfwgg"
 
 [functions.analyze-twitch]
 verify_jwt = false
