@@ -579,6 +579,28 @@ export function useChatHistory() {
     setMessages([]);
   }, [user]);
 
+  const searchConversationIds = useCallback(async (query: string): Promise<string[]> => {
+    const term = query.trim().slice(0, 160);
+    if (term.length < 2) return [];
+
+    if (user) {
+      const { data, error } = await supabase
+        .from(ai_messages)
+        .select(conversation_id)
+        .ilike(content, `%${term}%`)
+        .limit(100);
+
+      if (error) return [];
+      return Array.from(new Set((data || []).map((message) => message.conversation_id)));
+    }
+
+    return Array.from(new Set(
+      readGuestMessages()
+        .filter((message) => message.content.toLocaleLowerCase().includes(term.toLocaleLowerCase()))
+        .map((message) => message.conversation_id)
+    ));
+  }, [user]);
+
   /**
    * Grab the last few messages from the most recent PREVIOUS conversation so a
    * brand-new chat can still "remember" what you were just talking about.
@@ -632,6 +654,7 @@ export function useChatHistory() {
     startNewChat,
     setActiveId,
     renameConversation,
+    searchConversationIds,
     getRecentContext,
   };
 }

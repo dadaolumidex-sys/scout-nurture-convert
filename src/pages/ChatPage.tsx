@@ -30,7 +30,15 @@ type InboxPersona = Persona | "streamer";
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`;
 
+function looksLikeConversationTranscript(value: string) {
+  return value.length > 500
+    && /\b(discord|conversation|chat|transcript|today at|yesterday at|continue)\b/i.test(value)
+    && (/\n\s*[A-Za-z0-9_.-]{2,}\s*(?:today|yesterday)?\s*(?:at\s*)?\d{1,2}:\d{2}/i.test(value)
+      || /\n\s*[A-Za-z0-9_.-]{2,}\s*\n/.test(value));
+}
+
 function compactChatText(value: string, maxChars = 2_500) {
+  maxChars = looksLikeConversationTranscript(value) ? Math.max(maxChars, 10_000) : maxChars;
   if (value.length <= maxChars) return value;
   const first = Math.floor(maxChars * 0.45);
   return `${value.slice(0, first)}\n\n[Earlier part shortened]\n\n${value.slice(-(maxChars - first))}`;
@@ -306,7 +314,7 @@ const ChatPage = () => {
     conversations, activeId, messages, setMessages,
     loadMessages, createConversation, saveMessage,
     replaceMessages, deleteConversation, startNewChat,
-    renameConversation,
+    renameConversation, searchConversationIds,
   } = useChatHistory();
 
   // Track which conversation is on screen so streamed tokens/saves never bleed
@@ -890,6 +898,7 @@ const ChatPage = () => {
               onNew={handleNewChat}
               onDelete={deleteConversation}
               onRename={renameConversation}
+              searchConversationIds={searchConversationIds}
               isMobile
             />
           </div>
@@ -945,6 +954,7 @@ const ChatPage = () => {
             onNew={handleNewChat}
             onDelete={deleteConversation}
             onRename={renameConversation}
+            searchConversationIds={searchConversationIds}
           />
         </div>
 

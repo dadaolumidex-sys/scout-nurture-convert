@@ -9,6 +9,14 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+const PASTED_CONVERSATION_RULE = [
+  "PASTED CONVERSATION RULE:",
+  "- When the user has pasted a conversation and asks to continue, inspect the whole pasted text before replying. Find the newest message written by the other person and respond to that message.",
+  "- If that newest message is already present, do NOT ask the user to paste it, drop it, or repeat it. Give the next ready-to-send reply immediately.",
+  "- A note such as I will send you their next reply later applies to a future turn. It does not cancel a real latest reply that is already included in the current pasted conversation.",
+  "- For a first outreach reply, be honest about why the user contacted the person. Do not use fake praise, invented results, pressure, or promises of growth. Build rapport with a relevant observation, ask one useful question, and make the next step clear.",
+].join("\n");
+
 const FORMAT_RULES = `
 
 FORMATTING RULES (always follow):
@@ -108,7 +116,7 @@ const NORMAL_TRAINING_CHARS = 2_500;
 // to finish while the browser still protects against a genuinely idle request.
 const NORMAL_PROVIDER_TIMEOUT_MS = 20_000;
 const DEEP_RESEARCH_TIMEOUT_MS = 90_000;
-const CHAT_FUNCTION_VERSION = "chat-memory-speed-v1";
+const CHAT_FUNCTION_VERSION = "chat-transcript-v2";
 
 function providerSignal(deep: boolean, deadline: number, perCallLimit?: number): AbortSignal {
   const limit = perCallLimit ?? (deep ? DEEP_RESEARCH_TIMEOUT_MS : NORMAL_PROVIDER_TIMEOUT_MS);
@@ -119,6 +127,13 @@ type ChatMessagePart = { type: "text"; text?: string } | { type: "image_url"; im
 type ChatMessage = { role: "user" | "assistant" | "system"; content: string | ChatMessagePart[] };
 type ProviderKey = { id: string | null; key: string; provider: "groq" | "gemini" | "openai" };
 type TrainingConversation = { title?: string; content?: string; style_analysis?: string | null };
+
+function looksLikeConversationTranscript(value: string) {
+  return value.length > 500
+    && /\b(discord|conversation|chat|transcript|today at|yesterday at|continue)\b/i.test(value)
+    && (/\n\s*[A-Za-z0-9_.-]{2,}\s*(?:today|yesterday)?\s*(?:at\s*)?\d{1,2}:\d{2}/i.test(value)
+      || /\n\s*[A-Za-z0-9_.-]{2,}\s*\n/.test(value));
+}
 
 // Preserve both the beginning (who is speaking / earlier agreement) and the
 // ending (the newest message / question) of a long pasted transcript. Sending
@@ -148,7 +163,10 @@ function normalizeMessages(rawMessages: unknown, maxContextMessages = MAX_CONTEX
       const role = (m as any).role;
       const content = (m as any).content;
       if (role !== "user" && role !== "assistant") return null;
-      if (typeof content === "string") return { role, content: trimTranscript(content, maxMessageChars) } as ChatMessage;
+      if (typeof content === "string") {
+        const transcriptLimit = looksLikeConversationTranscript(content) ? Math.max(maxMessageChars, 10_000) : maxMessageChars;
+        return { role, content: trimTranscript(content, transcriptLimit) } as ChatMessage;
+      }
       if (Array.isArray(content)) {
         const safeParts = content
           .map((part: any) => {
@@ -533,6 +551,7 @@ serve(async (req) => {
     systemPrompt += "\n\n" + METHOD_ADAPTATION_RULE;
     systemPrompt += "\n\n" + GENERAL_TASK_ROUTING_RULE;
     systemPrompt += "\n\nUNDERSTANDING THE USER: The user often writes or dictates by voice in non-native English, with typos, missing words, run-on sentences, phonetic spellings, or voice-to-text mistakes. Silently work out what they most likely mean from context and answer that intent fully. Never correct or comment on their grammar. Treat each new message as a real command or question, not as text to repeat. Only ask a short clarifying question if the meaning is truly impossible to infer.";
+    systemPrompt += "\n\n" + PASTED_CONVERSATION_RULE;
     // Get user's API keys (fallback chain) and their saved knowledge / objection playbook.
     const userKeys: { groq: ProviderKey[]; gemini: ProviderKey[]; openai: ProviderKey[] } = { groq: [], gemini: [], openai: [] };
     const apifyKeys: ApifyKey[] = [];

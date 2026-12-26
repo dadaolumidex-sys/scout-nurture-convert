@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Conversation } from "@/hooks/useChatHistory";
-import { MessageSquare, Trash2, Plus, Pencil, Check, X } from "lucide-react";
+import { MessageSquare, Trash2, Plus, Pencil, Check, X, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
@@ -13,11 +13,40 @@ type Props = {
   onNew: () => void;
   onDelete: (id: string) => void;
   onRename: (id: string, title: string) => void;
+  searchConversationIds: (query: string) => Promise<string[]>;
   isMobile?: boolean;
 };
 
-export function ChatHistoryPanel({ conversations, activeId, onSelect, onNew, onDelete, onRename, isMobile }: Props) {
+export function ChatHistoryPanel({ conversations, activeId, onSelect, onNew, onDelete, onRename, searchConversationIds, isMobile }: Props) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [messageMatches, setMessageMatches] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (query.length < 2) {
+      setMessageMatches(new Set());
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void searchConversationIds(query).then((ids) => {
+        if (!cancelled) setMessageMatches(new Set(ids));
+      });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchConversationIds, searchQuery]);
+
+  const filteredConversations = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    if (!query) return conversations;
+    return conversations.filter((conversation) =>
+      conversation.title.toLocaleLowerCase().includes(query) || messageMatches.has(conversation.id)
+    );
+  }, [conversations, messageMatches, searchQuery]);
   const [renameValue, setRenameValue] = useState("");
 
   const startRename = (c: Conversation, e: React.MouseEvent) => {
@@ -48,13 +77,20 @@ export function ChatHistoryPanel({ conversations, activeId, onSelect, onNew, onD
         <Button onClick={onNew} className="w-full gap-1.5 h-10 gradient-primary text-primary-foreground font-medium">
           <Plus className="h-4 w-4" /> New Chat
         </Button>
+        <div className="relative mt-2">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} className="h-8 pl-8 text-xs" placeholder="Search chats and messages" aria-label="Search chats and messages" />
+        </div>
       </div>
       <ScrollArea className="flex-1">
         <ul className="space-y-0.5 list-none m-0 p-0" aria-label="Conversations">
           {conversations.length === 0 && (
             <li className="text-xs text-muted-foreground text-center py-8">No conversations yet</li>
           )}
-          {conversations.map((c) => (
+          {conversations.length > 0 && filteredConversations.length === 0 && (
+            <li className="text-xs text-muted-foreground text-center py-8">No matching chats</li>
+          )}
+          {filteredConversations.map((c) => (
             <li
               key={c.id}
               className={cn(
