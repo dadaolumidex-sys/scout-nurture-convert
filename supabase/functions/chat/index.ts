@@ -114,7 +114,7 @@ const NORMAL_TRAINING_CHARS = 2_500;
 // to finish while the browser still protects against a genuinely idle request.
 const NORMAL_PROVIDER_TIMEOUT_MS = 20_000;
 const DEEP_RESEARCH_TIMEOUT_MS = 90_000;
-const CHAT_FUNCTION_VERSION = "chat-natural-gemini4-v4";
+const CHAT_FUNCTION_VERSION = "chat-natural-gemini38-v5";
 
 function providerSignal(deep: boolean, deadline: number, perCallLimit?: number): AbortSignal {
   const limit = perCallLimit ?? (deep ? DEEP_RESEARCH_TIMEOUT_MS : NORMAL_PROVIDER_TIMEOUT_MS);
@@ -474,7 +474,7 @@ async function callGroq(body: Record<string, unknown>, key: string, deep: boolea
 }
 
 async function tryGeminiWithFallbacks(body: Record<string, unknown>, key: string, primaryModel: string, deep: boolean, deadline: number) {
-  const primary = GEMINI_MODEL_MAP[primaryModel] || "gemini-4-hydrogen";
+  const primary = GEMINI_MODEL_MAP[primaryModel] || "gemini-3.8-flash";
   const models = [primary, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
   const tried = new Set<string>();
   let lastErr = "";
@@ -652,11 +652,10 @@ serve(async (req) => {
     const hasCurrentScreenshot = safeMessages.some((message) =>
       Array.isArray(message.content) && message.content.some((part) => part.type === "image_url"),
     );
-    // Route each task to the model that fits it. Hydrogen is Google's current
-    // fast everyday model; Deep Research retains its existing Pro route.
+    // Keep everyday chat on the known 3.8 Flash route. Deep Research retains Pro.
     const model = isDeepResearch
       ? "google/gemini-3.1-pro-preview"
-      : "google/gemini-4-hydrogen";
+      : "google/gemini-3.8-flash";
 
     const body = {
       model,

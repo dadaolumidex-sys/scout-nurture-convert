@@ -10,9 +10,9 @@ type ApiMessage = {
 // Keep the local reply path quick. Each extra model is another network request
 // when a key is invalid or rate-limited, which used to make a failed reply look
 // like the chat was hanging for minutes.
-const TEXT_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
-const IMAGE_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
-const DEEP_RESEARCH_MODELS = ["gemini-3.1-pro-preview", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+const TEXT_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+const IMAGE_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+const DEEP_RESEARCH_MODELS = ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
 const NORMAL_MEMORY_LIMIT = 24;
 const NORMAL_KNOWLEDGE_LIMIT = 8;
 
