@@ -22,7 +22,7 @@ function isStandaloneGreeting(value: string): boolean {
   return /^(hi|hello|hey|yo|good morning|good afternoon|good evening)[!. ,?]*$/i.test(value.trim());
 }
 
-/** Keep the live exchange, plus a few relevant older turns from this same chat. */
+/** Keep the recent exchange on every turn, plus relevant older turns when asked. */
 export function selectChatContext<T extends ContextMessage>(messages: T[], recentCount = 4, olderCount = 4): T[] {
   const latest = [...messages].reverse().find((message) => message.role === "user");
   const latestText = latest?.content || "";
@@ -34,7 +34,10 @@ export function selectChatContext<T extends ContextMessage>(messages: T[], recen
   const split = messages.length - recentCount;
   const recallRequest = /\b(remember|earlier|previous|before|first|originally|last time|told you)\b/i.test(latestText);
   const needsHistory = needsPreviousConversation(latestText) || messages.slice(0, -1).some((message) => overlap(query, message.content) >= 2);
-  if (!needsHistory && latest) return [latest];
+  // Ordinary follow-ups often omit explicit references like "that" or "it".
+  // Always retain the recent exchange so short instructions such as "make it
+  // shorter" or "can you reply" still have the prior turn available.
+  if (!needsHistory && latest) return messages.slice(-recentCount);
   const ranked = messages.slice(0, split).map((message, index) => ({
     index,
     score: overlap(query, message.content) + (recallRequest && index === 0 ? 1 : 0),
@@ -42,9 +45,7 @@ export function selectChatContext<T extends ContextMessage>(messages: T[], recen
     .sort((a, b) => b.score - a.score || b.index - a.index)
     .slice(0, olderCount)
     .sort((a, b) => a.index - b.index);
-  const recent = messages.slice(split).filter((message, index, items) =>
-    message === latest || overlap(query, message.content) > 0 || (needsPreviousConversation(latestText) && index === items.length - 2),
-  );
+  const recent = messages.slice(split);
   return [...ranked.map((item) => messages[item.index]), ...recent];
 }
 

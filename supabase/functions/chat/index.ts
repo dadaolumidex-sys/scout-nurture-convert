@@ -12,7 +12,7 @@ const corsHeaders = {
 const PASTED_CONVERSATION_RULE = [
   "PASTED CONVERSATION RULE:",
   "- When a conversation is pasted, read it through and identify the latest message from the other person before advising.",
-  "- For an outreach or streamer-coaching request, explain the current stage briefly, give the best ready-to-send reply, say why it fits, and name one sensible next move. Keep the actual message natural and concise.",
+  "- For outreach or streamer-coaching, match the user's requested output: when they ask for a reply, give one natural ready-to-send message first and include a reason or next move only if asked; when they ask for advice, briefly explain the stage, why the reply fits, and one sensible next move.",
   "- If the user explicitly asks for only the message, return only the ready-to-send message. If they ask for a step-by-step plan, give a short numbered plan. Do not use a table.",
   "- Follow the user's saved approach when relevant: build rapport, understand the streamer's goal and current approach, explore a real challenge, then mention a referral only when it fits. Ask one useful question at a time.",
   "- Do not invent stream details, results, scarcity, codes, aliases, or claims about an expert. Do not pressure the streamer or suggest repeated follow-up messages.",
