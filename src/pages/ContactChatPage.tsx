@@ -403,7 +403,10 @@ const ContactChatPage = () => {
     // Exported AI Chat history is background only. It must never be treated as
     // a real client message, otherwise an old line can override a new reply.
     const publicMessages = msgs.filter((m) => !isPrivateAiContext(m));
-    const recentMessages = publicMessages.slice(-20).map((m) => ({
+    // Keep the full public conversation for this contact in the AI context.
+    // The previous 20-message cutoff made older commitments, questions, and
+    // details disappear even though they were still visible in the inbox.
+    const conversationMessages = publicMessages.map((m) => ({
       role: m.role === "assistant" ? "assistant" as const : "user" as const,
       content: m.content,
       imageUrl: m.image_url,
@@ -448,7 +451,7 @@ ${compactPrivateNotes ? `\nPrivate AI background (context only, never a real cli
 
     try {
       const data = await callEdgeFunction<{ suggestions?: Suggestion[]; websiteAudit?: string; answer?: string }>("chat-suggestions", {
-        messages: [...recentMessages, ...privateVisualContext],
+        messages: [...conversationMessages, ...privateVisualContext],
         persona: targetPersona,
         contactContext,
         conversationType: contact?.growth_stage || contact?.conversation_type || "new_prospect",
