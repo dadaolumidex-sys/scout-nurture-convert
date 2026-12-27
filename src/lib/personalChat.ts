@@ -10,9 +10,9 @@ type ApiMessage = {
 // Keep the local reply path quick. Each extra model is another network request
 // when a key is invalid or rate-limited, which used to make a failed reply look
 // like the chat was hanging for minutes.
-const TEXT_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash"];
-const IMAGE_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash"];
-const DEEP_RESEARCH_MODELS = ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash"];
+const TEXT_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+const IMAGE_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+const DEEP_RESEARCH_MODELS = ["gemini-3.1-pro-preview", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
 const NORMAL_MEMORY_LIMIT = 24;
 const NORMAL_KNOWLEDGE_LIMIT = 8;
 
@@ -95,7 +95,7 @@ export async function generatePersonalChatReply({
     : "";
   const system = `You are StreamScout AI acting as ${role}\n\nGive accurate, useful replies. The newest user message is the task to complete: answer that exact request first. Earlier chat, memory, and saved knowledge are reference only and must never override the newest instruction. When a chat or screenshot is supplied with an instruction, analyze it carefully and produce exactly what the user asks for. If they ask for a message to send, give the ready-to-copy message first; do not talk as the client, switch to an old topic, or give a generic unrelated response. Never put a message, DM, or reply they need to copy inside a code block, table, quote box, or fenced section — use normal readable text. Only use a code block when they explicitly ask for programming code or a command. Do not invent facts. Use clear markdown and keep normal replies concise.${deepResearchInstructions}\n\nLONG-TERM MEMORY:\n${memory.slice(0, 100).join("\n") || "None."}\n\nSAVED KNOWLEDGE:\n${savedKnowledge || JSON.stringify(knowledge).slice(0, 12_000) || "None."}`;
 
-  const routedSystem = system + "\n\nGENERAL TASK ROUTING: You are a general-purpose assistant for normal conversation, explanations, writing, learning, coding, planning, creativity, business, screenshots, and streaming. Identify the newest request and answer it directly. Use saved streamer/client outreach material only when the request is actually about outreach, a client, a prospect, or channel growth. For unrelated requests, leave that material out completely. A fresh greeting must be answered as a greeting, even if an earlier message contained a screenshot or another task.";
+  const routedSystem = system + "\n\nAnswer the newest request directly in a natural, human tone. Keep simple replies short and add detail only when useful or requested. Use saved streamer/client material only when the current request is about it. Do not add generic praise, a recap, headings, or a follow-up offer unless they help.";
 
   const contents = await Promise.all(messages.slice(deepResearch ? -50 : -20).map(async (message) => {
     const parts: Array<Record<string, unknown>> = [];

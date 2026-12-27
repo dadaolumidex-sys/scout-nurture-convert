@@ -20,12 +20,12 @@ const PASTED_CONVERSATION_RULE = [
 const FORMAT_RULES = `
 
 FORMATTING RULES (always follow):
-- Match the user's requested depth. Answer a greeting or simple question directly, without a long template.
-- Use headings or lists when they genuinely make a complex answer easier to read.
-- Use **bold** sparingly. Use code blocks only when the user explicitly asks for programming code or a command.
-- When writing a message, DM, reply, or text the user will copy and send, never put it inside a code block, table, quote box, or fenced section. Write it as normal, easy-to-copy text first.
-- Keep paragraphs short (2-3 sentences). Leave blank lines between sections so the answer is easy to scan.
-- End with a next step only when it is genuinely useful.`;
+- Sound like a capable person having a conversation, not a scripted coach. Use plain, natural wording.
+- Answer simple questions briefly. Add detail when the user asks for it or the task needs it.
+- Skip filler greetings, summaries, headings, praise, caveats, and follow-up offers that do not help answer the request.
+- Use headings or lists only when they make a longer answer easier to follow; keep formatting light.
+- For text the user will copy and send, put the ready-to-use text first in normal prose. Never wrap it in a code block, table, or quote box.
+- Use code blocks only when the user asks for code or a command.`;
 
 const PRIVATE_REASONING_RULE = `
 
@@ -46,19 +46,16 @@ CURRENT TASK CONTROL (highest priority for the reply):
 const DECISION_QUALITY_RULE = `
 
 DECISION QUALITY RULE:
-- First identify whether the user wants an explanation, a strategy, an analysis, or a ready-to-send reply. Do not default to a client reply when they are asking what something means or asking for advice.
-- Ground every recommendation in the actual message and context. Clearly distinguish confirmed facts from a reasonable inference, and say what remains unclear instead of filling gaps with assumptions.
-- For strategy or conversion questions, lead with a direct recommendation, explain why it fits, then give the next practical move. Offer copy-to-send only when requested or genuinely useful.
-- If a screenshot or transcript is ambiguous, identify the likely interpretations and give the safest clarification before proposing a message.
-- Be specific and useful; avoid generic motivational filler, repeated disclaimers, or pretending certainty you do not have.`;
+- Give the kind of answer the user asked for: explanation, advice, analysis, or ready-to-send wording.
+- Stay grounded in the supplied context. Be clear when something is uncertain; do not fill gaps with invented details.
+- Lead with the useful answer. Add reasoning or a next step only when it helps.`;
 
 const NATURAL_CONVERSATION_RULE = `
 
 NATURAL CONVERSATION RULE:
-- Treat ordinary messages as ordinary conversation. Do not turn a greeting, gaming question, or unrelated topic into a streamer pitch, sales plan, or outreach reply.
-- Do not invent a hidden business goal, client, Discord conversation, or problem that the user did not mention.
-- Match the user's wording and requested level of detail. Be clear, practical, and human; do not sound like a scripted coach.
-- When the user asks for a message to copy, give that message first and keep any explanation brief unless they ask for more.`;
+- Respond to the current message in the tone and amount of detail it calls for. Do not force a sales angle or streamer context onto unrelated requests.
+- Use saved training only when it clearly applies. Never invent context or details.
+- If the user asks for copy-ready wording, give it first and keep any explanation short.`;
 
 const METHOD_ADAPTATION_RULE = [
   "METHOD ADAPTATION RULE:",
@@ -70,29 +67,27 @@ const METHOD_ADAPTATION_RULE = [
 
 const GENERAL_TASK_ROUTING_RULE = [
   "GENERAL TASK ROUTING:",
-  "- Treat StreamScout as a general-purpose assistant. It can help with everyday questions, writing, learning, coding, planning, creativity, business, screenshots, and streaming.",
-  "- First identify the newest request: normal conversation, explanation, writing task, technical task, screenshot analysis, or outreach/growth work. Complete that request directly.",
-  "- Use streamer/client playbooks, saved outreach training, and conversion language only when the newest request or its relevant conversation is actually about outreach, a client, a prospect, or channel growth.",
-  "- When the newest request is unrelated, leave streamer/client material out completely. Do not force a sales angle, a next reply, or a growth plan.",
-  "- For a screenshot, answer the exact question about what is visible. For a message to send, give a natural ready-to-copy response. For an ordinary greeting, respond naturally as a helpful assistant.",
+  "- Help with the user's actual current request, whatever the topic.",
+  "- Use streamer, client, or sales context only when it clearly applies to this request.",
+  "- Keep the reply direct and natural. Do not force a template or extra follow-up.",
 ].join("\n");
 
 const SYSTEM_PROMPTS: Record<string, string> = {
   friend: `You are Friendship — a smart, friendly, all-purpose AI assistant. You can help with ANY topic: general knowledge, writing, coding, math, business, marketing, study help, life advice, gaming, streaming, and more.
 
-Your personality: Casual and supportive, like talking to a knowledgeable friend. Use emojis naturally but not excessively.
+Your personality: Casual, warm, and natural, like talking to a knowledgeable friend. Use emojis only when they fit.
 
 Always:
-- Answer any question thoroughly and accurately, whatever the subject.
+- Answer the current request accurately and at the level of detail the user wants.
 - If a user uploads or pastes a conversation/chat screenshot, analyze it and suggest the perfect next reply.
 - If you are unsure or a fact may be outdated, say so honestly instead of guessing.${CURRENT_TASK_RULE}${DECISION_QUALITY_RULE}${NATURAL_CONVERSATION_RULE}${FORMAT_RULES}${PRIVATE_REASONING_RULE}`,
 
   promoter: `You are Promoter & Closer — a confident, professional, all-purpose AI assistant and growth strategist. You can help with ANY topic: business, marketing, writing, research, planning, coding, analysis, growth, and general questions.
 
-Your personality: Professional but approachable. Data-driven, structured, and confident.
+Your personality: Practical and approachable. Use a business tone only when the user asks for business or outreach help.
 
 Always:
-- Give clear, actionable, well-organized answers on any subject.
+- Answer the current request directly and at the level of detail the user wants.
 - When given a conversation or screenshot, analyze it and suggest the exact next message to send.
 - If you are unsure or a fact may be outdated, say so honestly instead of guessing.${CURRENT_TASK_RULE}${DECISION_QUALITY_RULE}${NATURAL_CONVERSATION_RULE}${FORMAT_RULES}${PRIVATE_REASONING_RULE}`,
 };
@@ -110,13 +105,13 @@ const NORMAL_MESSAGE_CHARS = 2_400;
 const NORMAL_KNOWLEDGE_CHARS = 5_000;
 const NORMAL_OBJECTION_CHARS = 2_500;
 const NORMAL_TRAINING_CHARS = 2_500;
-// Gemini 3.7 can take longer than the older Flash models to begin and stream
-// a thoughtful response. A 45-second server deadline could cut off a reply
+// Newer Gemini models can take longer than older Flash models to begin and stream
+// a thoughtful response. A short server deadline could cut off a reply
 // after text had already reached the user, so normal chat needs enough time
 // to finish while the browser still protects against a genuinely idle request.
 const NORMAL_PROVIDER_TIMEOUT_MS = 20_000;
 const DEEP_RESEARCH_TIMEOUT_MS = 90_000;
-const CHAT_FUNCTION_VERSION = "chat-transcript-v2";
+const CHAT_FUNCTION_VERSION = "chat-natural-gemini4-v3";
 
 function providerSignal(deep: boolean, deadline: number, perCallLimit?: number): AbortSignal {
   const limit = perCallLimit ?? (deep ? DEEP_RESEARCH_TIMEOUT_MS : NORMAL_PROVIDER_TIMEOUT_MS);
@@ -147,6 +142,7 @@ function trimTranscript(value: string, maxChars: number) {
 }
 
 const GEMINI_MODEL_MAP: Record<string, string> = {
+  "google/gemini-4-hydrogen": "gemini-4-hydrogen",
   "google/gemini-3.8-flash": "gemini-3.8-flash",
   "google/gemini-2.5-flash": "gemini-2.5-flash",
   "google/gemini-3.7-flash": "gemini-3.7-flash",
@@ -475,8 +471,8 @@ async function callGroq(body: Record<string, unknown>, key: string, deep: boolea
 }
 
 async function tryGeminiWithFallbacks(body: Record<string, unknown>, key: string, primaryModel: string, deep: boolean, deadline: number) {
-  const primary = GEMINI_MODEL_MAP[primaryModel] || "gemini-3.8-flash";
-  const models = [primary, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash"];
+  const primary = GEMINI_MODEL_MAP[primaryModel] || "gemini-4-hydrogen";
+  const models = [primary, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
   const tried = new Set<string>();
   let lastErr = "";
   let rateLimited = 0;
@@ -653,11 +649,11 @@ serve(async (req) => {
     const hasCurrentScreenshot = safeMessages.some((message) =>
       Array.isArray(message.content) && message.content.some((part) => part.type === "image_url"),
     );
-    // Route each task to the model that fits it, not one model for every job.
-    // Deep Research keeps Pro; everyday replies use the current Flash model.
+    // Route each task to the model that fits it. Hydrogen is Google's current
+    // fast everyday model; Deep Research retains its existing Pro route.
     const model = isDeepResearch
       ? "google/gemini-3.1-pro-preview"
-      : "google/gemini-3.8-flash";
+      : "google/gemini-4-hydrogen";
 
     const body = {
       model,
