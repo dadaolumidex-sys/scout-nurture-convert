@@ -11,7 +11,9 @@ const corsHeaders = {
 
 const PASTED_CONVERSATION_RULE = [
   "PASTED CONVERSATION RULE:",
-  "- When the user has pasted a conversation and asks to continue, inspect the whole pasted text before replying. Find the newest message written by the other person and respond to that message.",
+  "- When a conversation is pasted, read it through and identify the latest message from the other person. If the user asks what to say or do now, answer that latest message with one concise, ready-to-send reply.",
+  "- Do not turn a request for the next reply into a multi-step pitch, conversation plan, or table. Give a sequence only when the user explicitly asks for a full sequence.",
+  "- Ask one relevant, open question at a time, then let the other person answer before proposing the next step. Do not make unsupported claims, push a referral before understanding the person's goals, or suggest repeated follow-up messages.",
   "- If that newest message is already present, do NOT ask the user to paste it, drop it, or repeat it. Give the next ready-to-send reply immediately.",
   "- A note such as I will send you their next reply later applies to a future turn. It does not cancel a real latest reply that is already included in the current pasted conversation.",
   "- For a first outreach reply, be honest about why the user contacted the person. Do not use fake praise, invented results, pressure, or promises of growth. Build rapport with a relevant observation, ask one useful question, and make the next step clear.",
@@ -24,6 +26,7 @@ FORMATTING RULES (always follow):
 - Answer simple questions briefly. Add detail when the user asks for it or the task needs it.
 - Skip filler greetings, summaries, headings, praise, caveats, and follow-up offers that do not help answer the request.
 - Use headings or lists only when they make a longer answer easier to follow; keep formatting light.
+- Never use a markdown table in a chat reply. They wrap badly on phones and are hard to copy.
 - For text the user will copy and send, put the ready-to-use text first in normal prose. Never wrap it in a code block, table, or quote box.
 - Use code blocks only when the user asks for code or a command.`;
 
@@ -111,7 +114,7 @@ const NORMAL_TRAINING_CHARS = 2_500;
 // to finish while the browser still protects against a genuinely idle request.
 const NORMAL_PROVIDER_TIMEOUT_MS = 20_000;
 const DEEP_RESEARCH_TIMEOUT_MS = 90_000;
-const CHAT_FUNCTION_VERSION = "chat-natural-gemini4-v3";
+const CHAT_FUNCTION_VERSION = "chat-natural-gemini4-v4";
 
 function providerSignal(deep: boolean, deadline: number, perCallLimit?: number): AbortSignal {
   const limit = perCallLimit ?? (deep ? DEEP_RESEARCH_TIMEOUT_MS : NORMAL_PROVIDER_TIMEOUT_MS);
