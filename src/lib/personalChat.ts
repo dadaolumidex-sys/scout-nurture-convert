@@ -48,14 +48,24 @@ async function loadKnowledge(persona: "friend" | "promoter", limit = NORMAL_KNOW
 }
 
 async function loadTraining(persona: "friend" | "promoter", limit = NORMAL_TRAINING_LIMIT) {
-  const key = persona === "promoter" ? "brozeen" : "nifimas";
   const { data, error } = await (supabase.from("training_conversations" as any) as any)
-    .select("title, content, style_analysis")
-    .eq("persona", key)
-    .in("status", ["ready", "analyzed"])
-    .limit(limit);
+    .select("title, content, style_analysis, persona, status")
+    .order("created_at", { ascending: false })
+    .limit(50);
   if (error) throw new Error("Could not load your saved Training Memory.");
-  return (data || []) as Array<{ title?: string; content?: string; style_analysis?: string | null }>;
+  const roles = persona === "promoter"
+    ? new Set(["brozeen", "promoter", "promoter & closer", "shared", "both"])
+    : new Set(["nifimas", "friend", "friendship", "shared", "both"]);
+  return ((data || []) as Array<{
+    title?: string;
+    content?: string;
+    style_analysis?: string | null;
+    persona?: string;
+    status?: string;
+  }>)
+    .filter((entry) => roles.has((entry.persona || "").trim().toLowerCase())
+      && ["ready", "analyzed"].includes((entry.status || "").trim().toLowerCase()))
+    .slice(0, limit);
 }
 
 /**

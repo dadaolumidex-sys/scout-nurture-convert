@@ -616,10 +616,10 @@ serve(async (req) => {
               .eq("user_id", user.id).or(`persona.eq.${personaKey},persona.eq.shared`)
               .limit(isDeepResearch ? 20 : 12) : Promise.resolve({ data: null }),
             useWorkspaceContext ? sb.from("training_conversations")
-              .select("title, content, style_analysis")
-              .eq("user_id", user.id).eq("persona", personaKey)
-              .in("status", ["ready", "analyzed"])
-              .limit(isDeepResearch ? 8 : 4) : Promise.resolve({ data: null }),
+              .select("title, content, style_analysis, persona, status")
+              .eq("user_id", user.id)
+              .order("created_at", { ascending: false })
+              .limit(50) : Promise.resolve({ data: null }),
           ]);
           for (const row of keyRows || []) {
             if (row.provider === "groq" && row.api_key?.trim()) userKeys.groq.push({ id: row.id, key: row.api_key.trim(), provider: "groq" });
@@ -632,7 +632,15 @@ serve(async (req) => {
               .map((fact) => fact.content.slice(0, isDeepResearch ? 1_500 : 500));
           }
           if (Array.isArray(kn)) dbKnowledge = kn as KnowledgeEntry[];
-          if (Array.isArray(training)) dbTraining = training as TrainingConversation[];
+          if (Array.isArray(training)) {
+            const trainingRoles = persona === "promoter"
+              ? new Set(["brozeen", "promoter", "promoter & closer", "shared", "both"])
+              : new Set(["nifimas", "friend", "friendship", "shared", "both"]);
+            dbTraining = (training as Array<TrainingConversation & { persona?: string; status?: string }>)
+              .filter((entry) => trainingRoles.has((entry.persona || "").trim().toLowerCase())
+                && ["ready", "analyzed"].includes((entry.status || "").trim().toLowerCase()))
+              .slice(0, isDeepResearch ? 8 : 4);
+          }
         }
       }
     } catch (_) { /* ignore */ }
