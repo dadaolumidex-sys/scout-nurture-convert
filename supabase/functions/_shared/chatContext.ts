@@ -65,6 +65,13 @@ export function selectMemoryFacts<T extends MemoryFact>(facts: T[], queryText: s
 
 /** Only the current user task can request the saved streamer-sales playbooks. */
 export function shouldUseWorkspaceContext(latestUserText: string, conversationText = ""): boolean {
+  // Direct requests to consult the user's saved workspace must load it even
+  // when the user does not repeat streamer/client keywords in that message.
+  // For example, "check the knowledge training" often refers to the topic in
+  // the immediately preceding turn, which may contain the only business terms.
+  const explicitWorkspaceRequest = /\b(?:knowledge(?:\s+base)?|training(?:\s+(?:memory|data|examples?))?|objection\s+handling|saved\s+(?:knowledge|training|playbook|strategy|data)|playbook)\b/i;
+  if (explicitWorkspaceRequest.test(latestUserText)) return true;
+
   const businessTerms = /\b(client|prospect|streamer|discord|twitch|kick|outreach|pitch|convert|conversion|objection|audit|nifimas|brozeen)\b/i;
   if (businessTerms.test(latestUserText)) return true;
   const asksForReply = /\b(reply|respond|response|message|dm|follow.?up|approach|handle|close)\b/i.test(latestUserText);
