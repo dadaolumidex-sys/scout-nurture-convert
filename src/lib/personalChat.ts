@@ -1,5 +1,6 @@
 import { getActiveKeysForRotation, recordFailure, recordSuccess } from "@/lib/apiKeys";
 import { supabase } from "@/integrations/supabase/client";
+import { buildKnowledgeContext, KNOWLEDGE_GUARDRAIL, type KnowledgeEntry } from "../../supabase/functions/_shared/knowledge";
 import { shouldUseWorkspaceContext } from "../../supabase/functions/_shared/chatContext";
 
 type ApiMessage = {
@@ -15,6 +16,7 @@ const IMAGE_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-
 const DEEP_RESEARCH_MODELS = ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
 const NORMAL_MEMORY_LIMIT = 24;
 const NORMAL_KNOWLEDGE_LIMIT = 8;
+const NORMAL_TRAINING_LIMIT = 4;
 
 function toBase64(bytes: ArrayBuffer) {
   const data = new Uint8Array(bytes);
@@ -37,16 +39,23 @@ async function imagePart(url: string) {
 
 async function loadKnowledge(persona: "friend" | "promoter", limit = NORMAL_KNOWLEDGE_LIMIT) {
   const key = persona === "promoter" ? "brozeen" : "nifimas";
-  const { data } = await (supabase.from("knowledge_entries" as any) as any)
-    .select("title, content, insights")
+  const { data, error } = await (supabase.from("knowledge_entries" as any) as any)
+    .select("title, content, category, persona, insights")
     .or(`persona.eq.${key},persona.eq.shared`)
     .limit(limit);
-  return (data || []).map((entry: any) => {
-    const insights = Array.isArray(entry.insights)
-      ? entry.insights.slice(0, 8).map((item: any) => typeof item === "string" ? item : item?.insight || "").filter(Boolean).join("\n")
-      : "";
-    return `${entry.title || "Saved knowledge"}: ${insights || String(entry.content || "").slice(0, 900)}`;
-  }).filter(Boolean).join("\n\n").slice(0, 12_000);
+  if (error) throw new Error("Could not load your saved Knowledge Base and objection guidance.");
+  return (data || []) as KnowledgeEntry[];
+}
+
+async function loadTraining(persona: "friend" | "promoter", limit = NORMAL_TRAINING_LIMIT) {
+  const key = persona === "promoter" ? "brozeen" : "nifimas";
+  const { data, error } = await (supabase.from("training_conversations" as any) as any)
+    .select("title, content, style_analysis")
+    .eq("persona", key)
+    .in("status", ["ready", "analyzed"])
+    .limit(limit);
+  if (error) throw new Error("Could not load your saved Training Memory.");
+  return (data || []) as Array<{ title?: string; content?: string; style_analysis?: string | null }>;
 }
 
 /**
@@ -82,9 +91,30 @@ export async function generatePersonalChatReply({
     : message.content.filter((part) => part.type === "text").map((part) => part.text || "").join(" "),
   ).join("\n");
   const useWorkspaceContext = shouldUseWorkspaceContext(latestText, conversationText);
-  const savedKnowledge = useWorkspaceContext
-    ? await loadKnowledge(persona, deepResearch ? 16 : NORMAL_KNOWLEDGE_LIMIT)
-    : "";
+  let savedKnowledge: KnowledgeEntry[] = [];
+  let savedTraining: Array<{ title?: string; content?: string; style_analysis?: string | null }> = [];
+  if (useWorkspaceContext) {
+    [savedKnowledge, savedTraining] = await Promise.all([
+      loadKnowledge(persona, deepResearch ? 16 : NORMAL_KNOWLEDGE_LIMIT),
+      loadTraining(persona, deepResearch ? 8 : NORMAL_TRAINING_LIMIT),
+    ]);
+  }
+  const { knowledgeContext, objectionContext } = useWorkspaceContext
+    ? buildKnowledgeContext(savedKnowledge)
+    : { knowledgeContext: "", objectionContext: "" };
+  const styleNotes = savedTraining
+    .map((entry) => entry.style_analysis?.trim()
+      ? `[${entry.title || "Saved Training"}] ${entry.style_analysis.trim()}`
+      : "")
+    .filter(Boolean)
+    .slice(0, 5)
+    .map((note) => `- ${note!.slice(0, 900)}`)
+    .join("\n");
+  const trainingExamples = savedTraining
+    .filter((entry) => entry.content?.trim())
+    .slice(0, 3)
+    .map((entry, index) => `Example ${index + 1}${entry.title ? ` (${entry.title})` : ""}:\n${entry.content!.trim().slice(0, 1_200)}`)
+    .join("\n\n");
   const memoryLimit = deepResearch ? 60 : NORMAL_MEMORY_LIMIT;
   memory = memory.slice(0, memoryLimit);
   const role = persona === "promoter"
@@ -93,7 +123,14 @@ export async function generatePersonalChatReply({
   const deepResearchInstructions = deepResearch
     ? " Deep Research is enabled: review the available conversation, saved knowledge, screenshots, and any supplied link carefully before answering. Give a detailed, structured answer; separate confirmed facts from recommendations; and say clearly when a fact cannot be verified from the supplied material."
     : "";
-  const system = `You are StreamScout AI acting as ${role}\n\nGive accurate, useful replies. The newest user message is the task to complete: answer that exact request first. Treat their newest directions and corrections as binding; if they ask to make a previous answer shorter, warmer, simpler, more direct, or to include or remove something, revise it accordingly instead of repeating the old version or adding unrelated advice. Phrases like "can you reply", "help me reply", "what should I say", and "write a message back" normally ask for one ready-to-copy message; give it directly and add explanation or alternatives only when requested. If the user provides a rough line or says what they want to say, help express that intended meaning instead of inventing a different message. Earlier chat, memory, and saved knowledge are reference only and must never override the newest instruction. When a chat or screenshot is supplied, analyze the available context and follow the user's requested output. For streamer or client coaching, use the requested level: give a natural ready-to-send reply when they ask for a reply; include the stage, why it fits, and a next move only when they ask for advice or analysis. If they ask for steps, give a short numbered plan. Follow relevant saved strategy: build rapport, understand goals and current approach, explore a real challenge, and introduce a referral only when it fits. Ask one useful question at a time. Do not invent stream details, results, scarcity, codes, aliases, or expert claims, and do not suggest repeated follow-ups. Never put copy-ready text inside a code block, table, quote box, or fenced section. Never use a markdown table in a chat reply. Only use a code block when they explicitly ask for programming code or a command. Use clear markdown and keep ordinary replies concise.${deepResearchInstructions}\n\nLONG-TERM MEMORY:\n${memory.slice(0, 100).join("\n") || "None."}\n\nSAVED KNOWLEDGE:\n${savedKnowledge || JSON.stringify(knowledge).slice(0, 12_000) || "None."}`;
+  const explicitSavedMaterialRequest = /\b(?:knowledge(?:\s+base)?|training(?:\s+(?:memory|data|examples?))?|objection\s+handling|saved\s+(?:knowledge|training|playbook|strategy|data)|playbook)\b/i.test(latestText);
+  const savedWorkspace = useWorkspaceContext
+    ? `${knowledgeContext}${objectionContext}${styleNotes || trainingExamples ? `\n\n## SAVED TRAINING MEMORY (use when relevant)\nUse these saved examples and style notes as guidance for how the user wants to communicate. Adapt them to the current conversation; do not copy stale client details or claims.\n${styleNotes ? `\nStyle notes:\n${styleNotes}` : ""}${trainingExamples ? `\n\nReference examples:\n${trainingExamples}` : ""}` : ""}${KNOWLEDGE_GUARDRAIL}`
+    : "";
+  const savedMaterialInstruction = explicitSavedMaterialRequest
+    ? "The user explicitly asked about saved workspace material. Inspect the saved Knowledge Base, Objection Handling, and Training Memory included below before answering. Identify the relevant saved item titles and summarize what they actually say. Never claim you lack access when saved material is present below. If a requested section is empty, say that section has no saved items; if loading failed, report the loading problem plainly."
+    : "";
+  const system = `You are StreamScout AI acting as ${role}\n\nGive accurate, useful replies. The newest user message is the task to complete: answer that exact request first. Treat their newest directions and corrections as binding; if they ask to make a previous answer shorter, warmer, simpler, more direct, or to include or remove something, revise it accordingly instead of repeating the old version or adding unrelated advice. Phrases like "can you reply", "help me reply", "what should I say", and "write a message back" normally ask for one ready-to-copy message; give it directly and add explanation or alternatives only when requested. If the user provides a rough line or says what they want to say, help express that intended meaning instead of inventing a different message. Earlier chat, memory, and saved knowledge are reference only and must never override the newest instruction. When a chat or screenshot is supplied, analyze the available context and follow the user's requested output. For streamer or client coaching, use the requested level: give a natural ready-to-send reply when they ask for a reply; include the stage, why it fits, and a next move only when they ask for advice or analysis. If they ask for steps, give a short numbered plan. Follow relevant saved strategy: build rapport, understand goals and current approach, explore a real challenge, and introduce a referral only when it fits. Ask one useful question at a time. Do not invent stream details, results, scarcity, codes, aliases, or expert claims, and do not suggest repeated follow-ups. Never put copy-ready text inside a code block, table, quote box, or fenced section. Never use a markdown table in a chat reply. Only use a code block when they explicitly ask for programming code or a command. Use clear markdown and keep ordinary replies concise.${deepResearchInstructions}\n\n${savedMaterialInstruction}\n\nLONG-TERM MEMORY:\n${memory.slice(0, 100).join("\n") || "None."}\n\nSAVED WORKSPACE MATERIAL:\n${savedWorkspace || JSON.stringify(knowledge).slice(0, 12_000) || "None."}`;
 
   const routedSystem = system + "\n\nAnswer the newest request directly in a natural, human tone. Keep simple replies short and add detail only when useful or requested. Use saved streamer/client material only when the current request is about it. Do not add generic praise, a recap, headings, or a follow-up offer unless they help.";
 

@@ -56,7 +56,7 @@ export function buildKnowledgeContext(entries: KnowledgeEntry[]): {
       (i) => isObjectionCategory(i.category) || entryIsObjection,
     );
     for (const i of objectionInsights) {
-      if (i.insight && i.insight.trim()) objectionLines.push(`- ${i.insight.trim()}`);
+      if (i.insight && i.insight.trim()) objectionLines.push(`- [${e.title || "Saved Objection Handling"}] ${i.insight.trim()}`);
     }
     // If an objection entry has raw content but no parsed insights, include the content.
     if (entryIsObjection && objectionInsights.length === 0 && e.content?.trim()) {
@@ -92,4 +92,4 @@ export function buildKnowledgeContext(entries: KnowledgeEntry[]): {
 }
 
 // Guard: reference material must never override the model's own accurate knowledge.
-export const KNOWLEDGE_GUARDRAIL = `\n\nIMPORTANT: The KNOWLEDGE BASE, TRAINING, and OBJECTION HANDLING PLAYBOOK above are extra reference material provided by the user. Use them naturally when relevant, but they do NOT replace your own accurate judgment or the newest user instruction. Never invent proof, results, prices, client details, or guarantees; respect a clear no and keep advice truthful.`;
+export const KNOWLEDGE_GUARDRAIL = `\n\nIMPORTANT: The KNOWLEDGE BASE, TRAINING, and OBJECTION HANDLING PLAYBOOK above are saved reference material provided by the user. When the user asks what these sections contain or tells you to use them, inspect the relevant material above, answer from it, and name the saved source title when available. Do not claim you lack access when the requested material is present in this prompt. If a section has no matching entry, say that plainly. Use the material naturally when relevant, but it does NOT replace your accurate judgment or the newest user instruction. Never invent proof, results, prices, client details, or guarantees; respect a clear no and keep advice truthful.`;

@@ -38,6 +38,13 @@ describe("chat context", () => {
     expect(shouldUseWorkspaceContext("Write a reply to my friend", "We were talking about dinner")).toBe(false);
   });
 
+  it("loads saved workspace material when the user names any of its sections", () => {
+    expect(shouldUseWorkspaceContext("Can you check my Knowledge Base?" )).toBe(true);
+    expect(shouldUseWorkspaceContext("What does my Training Memory say?" )).toBe(true);
+    expect(shouldUseWorkspaceContext("Use my objection handling for this" )).toBe(true);
+    expect(shouldUseWorkspaceContext("Tell me what is saved in training" )).toBe(true);
+  });
+
   it("does not carry an old screenshot task into a new greeting", () => {
     const messages = [
       { role: "user" as const, content: "Analyze this screenshot and draft a reply" },
