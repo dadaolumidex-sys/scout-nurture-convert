@@ -117,11 +117,28 @@ const NORMAL_TRAINING_CHARS = 2_500;
 // to finish while the browser still protects against a genuinely idle request.
 const NORMAL_PROVIDER_TIMEOUT_MS = 20_000;
 const DEEP_RESEARCH_TIMEOUT_MS = 90_000;
-const CHAT_FUNCTION_VERSION = "chat-natural-gemini38-v6";
+const CHAT_FUNCTION_VERSION = "chat-natural-gemini38-v7";
 
 function providerSignal(deep: boolean, deadline: number, perCallLimit?: number): AbortSignal {
   const limit = perCallLimit ?? (deep ? DEEP_RESEARCH_TIMEOUT_MS : NORMAL_PROVIDER_TIMEOUT_MS);
   return AbortSignal.timeout(Math.max(1_000, Math.min(limit, deadline - Date.now())));
+}
+
+async function readProviderChunk(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  idleTimeoutMs: number,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error("AI provider stream went idle")), idleTimeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
 }
 
 type ChatMessagePart = { type: "text"; text?: string } | { type: "image_url"; image_url?: { url: string } };
@@ -813,6 +830,7 @@ serve(async (req) => {
         };
         safeEnqueue(": connected\n\n");
         const heartbeat = setInterval(() => safeEnqueue(": keep-alive\n\n"), 8_000);
+        let providerReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
         try {
           const picked = await pickProvider();
           if ("error" in picked) {
@@ -820,20 +838,24 @@ serve(async (req) => {
             safeEnqueue("data: [DONE]\n\n");
             return;
           }
-          const reader = picked.response.body?.getReader();
-          if (!reader) {
+          providerReader = picked.response.body?.getReader();
+          if (!providerReader) {
             safeEnqueue(`data: ${JSON.stringify({ error: "The AI service returned no reply. Please try again.", code: "unknown" })}\n\n`);
             safeEnqueue("data: [DONE]\n\n");
             return;
           }
           const decoder = new TextDecoder();
           while (true) {
-            const { done, value } = await reader.read();
+            // Heartbeat comments keep the browser connection alive while the
+            // provider is selected, but they must not mask a provider stream
+            // that stopped delivering actual output forever.
+            const { done, value } = await readProviderChunk(providerReader, isDeepResearch ? 90_000 : 30_000);
             if (done) break;
             safeEnqueue(decoder.decode(value, { stream: true }));
           }
         } catch (streamError) {
           console.error("chat stream error:", streamError);
+          try { await providerReader?.cancel(streamError); } catch { /* stream already closed */ }
           safeEnqueue(`data: ${JSON.stringify({ error: "The AI reply was interrupted. Please tap Retry.", code: "unknown" })}\n\n`);
           safeEnqueue("data: [DONE]\n\n");
         } finally {
