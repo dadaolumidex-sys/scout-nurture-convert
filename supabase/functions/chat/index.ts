@@ -44,6 +44,9 @@ const CURRENT_TASK_RULE = `
 
 CURRENT TASK CONTROL (highest priority for the reply):
 - The newest user message is the task to complete. Answer that exact request first; never switch to an old topic just because it appears in chat history, memory, or saved knowledge.
+- Treat the user's newest directions and corrections as binding. If they ask to make a previous answer shorter, warmer, simpler, more direct, or to include or remove a detail, revise the previous answer to match instead of giving unrelated advice or repeating the same version.
+- Phrases such as "can you reply", "help me reply", "what should I say", and "write a message back" normally request one ready-to-copy response. Give that response directly; add explanation or alternate versions only when requested.
+- If the user says what they want to say or provides a rough line, help phrase that intended meaning. Do not invent a different message or answer as if you were the person receiving it.
 - Earlier chat, memory, training, and knowledge are reference material only. Use them only when they directly help with the newest request.
 - If the user provides a screenshot or pasted client conversation plus an instruction, carefully analyze that material and produce the deliverable they requested (for example, the next reply to copy). Do not answer as though the client was speaking to you.
 - When the user asks for a reply to send, give the ready-to-copy reply first. Do not replace it with generic encouragement, a recap of an older client, or unrelated follow-up questions.
@@ -117,7 +120,7 @@ const NORMAL_TRAINING_CHARS = 2_500;
 // to finish while the browser still protects against a genuinely idle request.
 const NORMAL_PROVIDER_TIMEOUT_MS = 20_000;
 const DEEP_RESEARCH_TIMEOUT_MS = 90_000;
-const CHAT_FUNCTION_VERSION = "chat-natural-gemini38-v7";
+const CHAT_FUNCTION_VERSION = "chat-natural-gemini38-v8";
 
 function providerSignal(deep: boolean, deadline: number, perCallLimit?: number): AbortSignal {
   const limit = perCallLimit ?? (deep ? DEEP_RESEARCH_TIMEOUT_MS : NORMAL_PROVIDER_TIMEOUT_MS);
